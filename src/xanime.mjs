@@ -1,4 +1,5 @@
 const XANIME = "https://xanime.me";
+const ANILIST = "https://graphql.anilist.co";
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36";
 
 export function unpackRecords(data) {
@@ -29,7 +30,8 @@ function subtitleTracks(items) {
 async function fetchJson(url, referer, signal) {
   const response = await fetch(url, { headers: { "User-Agent":UA, "Accept":"application/json", "Referer":referer, "Origin":new URL(referer).origin }, signal, redirect:"follow" });
   if (!response.ok) throw Object.assign(new Error("Xanime request failed ("+response.status+")"), {status:response.status});
-  return response.json();
+  const data = await response.json();
+  return data;
 }
 
 export async function resolveXanime({anilistId, malId, title, ep, type, seriesPath}, env) {
@@ -52,6 +54,8 @@ export async function resolveXanime({anilistId, malId, title, ep, type, seriesPa
       search.find(n => n.aniPath && (Number(n.al_id) === id ||
         (!Number(n.al_id) && mal && Number(n.ani_id_mal) === mal)));
     const path = String(matchedSeries?.aniPath || normalizedRequestedPath).replace(/^\/watch\//,"/title/");
+    // Xanime index paths are not guaranteed to contain the numeric series ID.
+    // Accept its slug path, then recover the provider ID from the episode data.
     if (!/^\/title\/[\w-]+$/.test(path || "")) throw new Error("Xanime has no exact AniList series match.");
     const pathId = Number(path.match(/^\/title\/(\d+)\//)?.[1]) || 0;
     const episodes = unpackRecords(await fetchJson(XANIME+path+"/q-data.json",referer,controller.signal));
