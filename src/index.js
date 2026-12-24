@@ -1,6 +1,6 @@
 import { rewritePlaylist } from "./playlist.mjs";
 import { resolveXanime, unpackRecords } from "./xanime.mjs";
-import { resolveAnimeParadise } from "./animeparadise.mjs";
+import { resolveAnimeParadise, searchAnimeParadise } from "./animeparadise.mjs";
 import { resolveMegaPlay } from "./megaplay.mjs";
 import { searchAniListIdentity } from "./kitsu-identity.mjs";
 import { isAllowedHost } from "./proxy-policy.mjs";
@@ -144,6 +144,14 @@ async function handle(request, env) {
       return Response.json({results},{headers:cors});
     } catch(error) {
       return Response.json({error:error?.message || "AniList search failed"},{status:502,headers:cors});
+    }
+  }
+  if (url.pathname === "/provider/animeparadise-search" && request.method === "GET") {
+    try {
+      const result = await searchAnimeParadise(url.searchParams.get("q") || "");
+      return Response.json(result, { headers:cors });
+    } catch (error) {
+      return Response.json({ provider:"AnimeParadise", error:error?.message || "AnimeParadise search failed" }, { status:502, headers:cors });
     }
   }
   if (url.pathname === "/provider/animeparadise" && request.method === "GET") {
