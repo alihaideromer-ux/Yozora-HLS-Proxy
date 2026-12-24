@@ -171,7 +171,7 @@ export async function resolveMegaPlay({ anilistId, malId, anikotoId, title, ep, 
     throw new Error("A valid episode number and sub/dub type are required.");
   }
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort("MegaPlay lookup timed out"), 22000);
+  const timer = setTimeout(() => controller.abort("MegaPlay lookup timed out"), 30000);
   try {
     const candidates = [];
     if (Number.isSafeInteger(id) && id > 0) candidates.push(BASE_URL + "/stream/ani/" + id + "/" + episode + "/" + type);
