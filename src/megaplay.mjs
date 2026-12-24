@@ -1,6 +1,9 @@
 const BASE_URL = "https://megaplay.buzz";
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36";
 
+// MegaPlay's current player wraps the source JSON in a public AES-256-CBC payload.
+// These values mirror the player implementation; the old plaintext response is
+// still accepted so the resolver survives either response format.
 const MP_KEY = new Uint8Array([
   105,63,76,77,84,65,120,48,81,54,44,58,125,53,48,85,
   0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
