@@ -113,14 +113,22 @@ async function findAnikotoSeries(title, malId, signal) {
   return null;
 }
 async function resolveEmbed(embedUrl, signal) {
-  const embedResponse = await fetchStage(embedUrl, {
-    headers: {
-      "User-Agent":UA,
-      "Accept":"text/html,application/xhtml+xml,application/json,text/plain,*/*",
-      "Referer":BASE_URL + "/",
-      "Origin":BASE_URL
-    }
-  }, signal, "embed request");
+  let embedResponse;
+  try {
+    embedResponse = await fetchStage(embedUrl, {
+      headers: {
+        "User-Agent":UA,
+        "Accept":"text/html,application/xhtml+xml,application/json,text/plain,*/*",
+        "Referer":BASE_URL + "/",
+        "Origin":BASE_URL
+      }
+    }, signal, "embed request");
+  } catch (error) {
+    // A missing AniList mapping should allow MAL/Anikoto candidates to run.
+    // Treat only not-found responses as a mapping miss; do not retry 403/429.
+    if (/HTTP (404|410)\b/.test(error.message)) return { mapped:false };
+    throw error;
+  }
   const html = await embedResponse.text();
   if (html.includes("<title>Error - MegaPlay</title>")) return { mapped:false };
   const fileId = html.match(/\bdata-id=["'](\d+)["']/i)?.[1] || html.match(/File\s+(\d+)\s+-/i)?.[1];
