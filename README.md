@@ -2,9 +2,9 @@
 
 Standalone Cloudflare Worker for the shared Yozora/Tsukiro HLS streaming stack.
 
-This repository owns the proxy runtime, provider resolvers, playlist rewriting, host policy, and regression tests. The Worker remains deployed at:
+This repository owns the proxy runtime, provider resolvers, playlist rewriting, upstream-host policy, and regression tests. It is the single source of truth for the Worker implementation.
 
-`https://yozora-hls-proxy.alihaideromer.workers.dev`
+**Production Worker:** https://yozora-hls-proxy.alihaideromer.workers.dev
 
 ## Endpoints
 
@@ -18,9 +18,17 @@ This repository owns the proxy runtime, provider resolvers, playlist rewriting, 
 
 HLS playlists are rewritten so child playlists, segments, key URIs, and `EXT-X-MAP` resources also pass through this Worker. Media bodies are streamed without buffering the complete segment. Range headers are forwarded.
 
+## Consumer projects
+
+Yozora, Tsukiro, and future apps consume this deployed Worker over HTTPS. They should call its provider endpoints for source resolution and use `/proxy/stream` as the HLS proxy base.
+
+Consumer apps must not copy the Worker implementation or maintain their own provider-resolver copies. App-specific responsibilities remain in the app: catalogue identity, UI, episode selection, continue-watching, and passing normalized sources to the playback engine.
+
+The shared Playback Engine owns browser-side playback behavior (ArtPlayer, hls.js, quality/audio/subtitle controls, failover, and diagnostics). It does not own provider scraping or resolver code.
+
 ## Configuration
 
-`wrangler.toml` contains the shared app-origin allowlist and upstream-host allowlist used by the deployed Worker. Keep both lists synchronized with actual projects/providers.
+`wrangler.toml` contains the shared app-origin allowlist and upstream-host allowlist used by the deployed Worker.
 
 - `CORS_ORIGINS`: exact Yozora and Tsukiro preview/production origins. Do not replace with `*`.
 - `ALLOWED_HOSTS`: comma-separated upstream hostnames. Add a provider host only when needed and permitted.
@@ -43,13 +51,18 @@ npm run dev
 
 ## Cloudflare Workers Builds
 
-The intended production source is this repository's `main` branch. The Cloudflare Git connection is pending authorization of the GitHub account in Cloudflare; no Git-backed build trigger is active yet.
+The `main` branch of this repository is connected to Cloudflare Workers Builds.
 
 - Root directory: `/`
-- Build command: `npm test`
-- Deploy command: `npx wrangler deploy`
-- Preview builds: enabled for non-production branches
+- Production build command: `npm test`
+- Preview build command: `npm test`
+- Production deploy command: `npx wrangler deploy`
+- Preview deploy command: `npx wrangler preview`
+- Automatic builds: enabled
+- Preview builds: enabled
 - Production branch: `main`
+
+The first production build completed successfully: all 19 tests passed, and Wrangler deployed Worker version `1a4694d6-a0ce-4438-ab15-b6659f14136f` to the production URL above. The `/health` endpoint was then confirmed to return `status: "ok"`.
 
 The deploy command updates the existing Worker script name `yozora-hls-proxy`; it does not create a second public endpoint.
 
@@ -63,4 +76,4 @@ The deploy command updates the existing Worker script name `yozora-hls-proxy`; i
 
 ## Repository ownership
 
-The previous copy lived at `Yozora/hls-lab/cloudflare-worker`. This repository is now the source of truth for the standalone Worker. The HLS Lab frontend and its FastAPI reference proxy remain in the Yozora repository.
+The previous implementation was maintained inside the Yozora project. This repository is now the source of truth for the standalone Worker. Keep any historical or diagnostic copies in consumer projects clearly marked as archived/reference-only; do not deploy them as independent provider services.
