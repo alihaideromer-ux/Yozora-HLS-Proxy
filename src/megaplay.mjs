@@ -157,7 +157,7 @@ export async function resolveMegaPlay({ anilistId, malId, anikotoId, title, ep, 
   const id = Number(anilistId), mal = Number(malId), episode = Number(ep);
   if ((!Number.isSafeInteger(id) || id < 1 || id > 2147483647) &&
       (!Number.isSafeInteger(mal) || mal < 1 || mal > 2147483647) && !anikotoId && !title) {
-    throw new Error("An AniList ID, MAL ID, Anikoto series ID or title is required.");
+    throw new Error("A valid AniList ID, MAL ID, Anikoto series ID or title is required.");
   }
   if (!Number.isSafeInteger(episode) || episode < 1 || episode > 2147483647 || !["sub","dub"].includes(type)) {
     throw new Error("A valid episode number and sub/dub type are required.");
