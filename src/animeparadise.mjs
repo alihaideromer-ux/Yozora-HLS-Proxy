@@ -38,6 +38,38 @@ function normalizeSubtitles(entries) {
   })).filter(item => typeof item.url === "string" && /^https:\/\//i.test(item.url));
 }
 
+export async function searchAnimeParadise(title) {
+  const query = String(title || "").trim().slice(0, 160);
+  if (!query) return { provider: "AnimeParadise", results: [] };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    const search = await fetchJson(API_BASE + "/search?q=" + encodeURIComponent(query) + "&limit=20", controller.signal);
+    const requested = normalize(query);
+    const results = (Array.isArray(search?.data) ? search.data : [])
+      .map(item => ({
+        item,
+        score: titleScore(requested, item)
+      }))
+      .filter(row => row.score >= 55)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 10)
+      .map(({ item, score }) => ({
+        id: 0,
+        malId: null,
+        title: item.alternativeTitle?.english || item.alternativeTitle?.romaji || item.title || "Untitled",
+        path: "",
+        provider: "AnimeParadise",
+        providerId: String(item._id || ""),
+        score
+      }))
+      .filter(item => item.providerId && item.title !== "Untitled");
+    return { provider: "AnimeParadise", results };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function resolveAnimeParadise({ title, ep, type = "sub" }) {
   const query = String(title || "").trim().slice(0, 160);
   const episodeNumber = Number(ep);
