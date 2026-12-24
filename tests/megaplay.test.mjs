@@ -83,7 +83,7 @@ test("MegaPlay falls back from AniList mapping to MAL mapping", async () => {
   const requested=[];
   await withFetch(async (input, options) => {
     const url=new URL(input); requested.push(url.pathname);
-    if(url.pathname==="/stream/ani/154587/1/sub") return new Response("<title>Error - MegaPlay</title>");
+    if(url.pathname==="/stream/ani/154587/1/sub") return new Response("not found",{status:404});
     if(url.pathname==="/stream/mal/5114/1/sub") {
       assert.equal(options.headers.Referer,"https://megaplay.buzz/");
       return new Response('<div data-id="174609"></div>');
