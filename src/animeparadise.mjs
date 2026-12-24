@@ -51,7 +51,7 @@ export async function searchAnimeParadise(title) {
         item,
         score: titleScore(requested, item)
       }))
-      .filter(row => row.score >= 55)
+      .filter(row => row.score >= 70)
       .sort((a, b) => b.score - a.score)
       .slice(0, 10)
       .map(({ item, score }) => ({
