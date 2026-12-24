@@ -23,7 +23,8 @@ test("MegaPlay resolves current data-id and encrypted getSourcesNew response", a
       return new Response('<div id="megaplay-player" data-id="174608"></div>');
     }
     if (url.pathname === "/stream/getSourcesNew" && url.searchParams.get("id") === "174608") {
-      assert.equal(options.headers.Referer,"https://megaplay.buzz/stream/ani/154587/1/sub");\n      assert.equal(options.headers.Origin,"https://megaplay.buzz");
+      assert.equal(options.headers.Referer,"https://megaplay.buzz/stream/ani/154587/1/sub");
+      assert.equal(options.headers.Origin,"https://megaplay.buzz");
       assert.equal(options.headers["X-Requested-With"],"XMLHttpRequest");
       return Response.json({enc:encryptedPayload({file:"https://media.example/master.m3u8"}),tracks:[
         {kind:"captions",file:"https://media.example/en.vtt",label:"English"},
