@@ -43,7 +43,7 @@ npm run dev
 
 ## Cloudflare Workers Builds
 
-The production Worker is connected to this repository's `main` branch.
+The intended production source is this repository's `main` branch. The Cloudflare Git connection is pending authorization of the GitHub account in Cloudflare; no Git-backed build trigger is active yet.
 
 - Root directory: `/`
 - Build command: `npm test`
