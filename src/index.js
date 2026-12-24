@@ -168,7 +168,7 @@ async function handle(request, env) {
   }
   if (url.pathname === "/provider/megaplay" && request.method === "GET") {
     try {
-      const result = await resolveMegaPlay({ anilistId:url.searchParams.get("anilistId"), ep:url.searchParams.get("ep"), type:url.searchParams.get("type") || "sub" });
+      const result = await resolveMegaPlay({ anilistId:url.searchParams.get("anilistId"), malId:url.searchParams.get("malId"), anikotoId:url.searchParams.get("anikotoId"), title:url.searchParams.get("title"), ep:url.searchParams.get("ep"), type:url.searchParams.get("type") || "sub" });
       return Response.json(result, { headers:cors });
     } catch (error) {
       return Response.json({ provider:"MegaPlay", error:error?.message || "MegaPlay lookup failed" }, { status:502, headers:cors });
