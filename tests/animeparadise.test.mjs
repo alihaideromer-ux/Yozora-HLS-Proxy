@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { resolveAnimeParadise } from "../src/animeparadise.mjs";
+import { resolveAnimeParadise, searchAnimeParadise } from "../src/animeparadise.mjs";
 
 function json(data) {
   return new Response(JSON.stringify(data), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -49,5 +49,23 @@ test("AnimeParadise reports Dub as unsupported without making a request", async 
       resolveAnimeParadise({ title: "Frieren", ep: 1, type: "dub" }),
       /Sub only/
     );
+  });
+});
+
+test("AnimeParadise title discovery returns ranked provider-specific matches", async () => {
+  await withFetch(async input => {
+    const url = new URL(input);
+    if (url.pathname === "/search") return json({ data: [
+      { _id: "anime-1", title: "Sousou no Frieren", alternativeTitle: { english: "Frieren: Beyond Journey's End", romaji: "Sousou no Frieren" } },
+      { _id: "anime-2", title: "Other Series" }
+    ] });
+    throw new Error("Unexpected request " + url.href);
+  }, async () => {
+    const result = await searchAnimeParadise("Frieren: Beyond Journey's End");
+    assert.equal(result.provider, "AnimeParadise");
+    assert.equal(result.results.length, 1);
+    assert.equal(result.results[0].provider, "AnimeParadise");
+    assert.equal(result.results[0].providerId, "anime-1");
+    assert.equal(result.results[0].title, "Frieren: Beyond Journey's End");
   });
 });
