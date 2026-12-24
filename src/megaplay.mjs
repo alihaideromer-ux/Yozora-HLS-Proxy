@@ -166,43 +166,61 @@ export async function resolveMegaPlay({ anilistId, malId, anikotoId, title, ep, 
   const timer = setTimeout(() => controller.abort("MegaPlay lookup timed out"), 22000);
   try {
     const candidates = [];
-    let catalogMatch = null;
-    if (anikotoId) catalogMatch = {id:String(anikotoId),title:title || ""};
-    else if (title) {
-      try { catalogMatch = await findAnikotoSeries(title,mal,controller.signal); }
-      catch (error) { /* retain ID routes when the Anikoto catalogue is unavailable */ }
-    }
-    if (catalogMatch) {
-      try {
-        const seriesResponse = await fetchStage(ANIKOTO_URL + "/series/" + encodeURIComponent(catalogMatch.id), {
-          headers:{"User-Agent":UA,"Accept":"application/json"}
-        },controller.signal,"Anikoto series lookup");
-        const payload = await seriesResponse.json();
-        const data = payload?.data ?? payload;
-        const episodes = Array.isArray(data?.episodes) ? data.episodes : [];
-        const episodeRow = episodes.find(item => Number(item.number ?? item.episode ?? item.episode_number) === episode);
-        const embedId = episodeRow?.episode_embed_id;
-        const explicit = episodeRow?.embed_url?.[type];
-        if (typeof explicit === "string" && /^https:\/\/megaplay\.buzz\//i.test(explicit)) candidates.push(explicit);
-        else if (embedId && /^\d+$/.test(String(embedId))) candidates.push(BASE_URL + "/stream/s-2/" + encodeURIComponent(embedId) + "/" + type);
-      } catch (error) {
-        if (error?.message?.includes("HTTP 403") || error?.message?.includes("HTTP 429")) throw error;
-      }
-    }
     if (Number.isSafeInteger(id) && id > 0) candidates.push(BASE_URL + "/stream/ani/" + id + "/" + episode + "/" + type);
     if (Number.isSafeInteger(mal) && mal > 0) candidates.push(BASE_URL + "/stream/mal/" + mal + "/" + episode + "/" + type);
-    const unique = [...new Set(candidates)];
     const failures = [];
-    for (const embedUrl of unique) {
+    for (const embedUrl of [...new Set(candidates)]) {
       const result = await resolveEmbed(embedUrl,controller.signal);
       if (result.mapped) {
         return {provider:"MegaPlay",found:true,available:true,anilistId:id||null,malId:mal||null,
-          anikotoId:catalogMatch?.id || null,episode,type,sources:[result.source]};
+          anikotoId:null,episode,type,sources:[result.source]};
       }
       failures.push("mapping not found at " + new URL(embedUrl).pathname);
     }
+
+    // Only spend Anikoto catalogue requests when external AniList/MAL mappings
+    // do not resolve. Its public API exposes paginated recent titles + series,
+    // not a documented title-search endpoint.
+    if (title || anikotoId) {
+      let catalogMatch = anikotoId ? {id:String(anikotoId),title:title || ""} : null;
+      if (!catalogMatch) {
+        try { catalogMatch = await findAnikotoSeries(title,mal,controller.signal); }
+        catch (error) {
+          if (error?.message?.includes("HTTP 403") || error?.message?.includes("HTTP 429")) throw error;
+        }
+      }
+      if (catalogMatch) {
+        try {
+          const seriesResponse = await fetchStage(ANIKOTO_URL + "/series/" + encodeURIComponent(catalogMatch.id), {
+            headers:{"User-Agent":UA,"Accept":"application/json"}
+          },controller.signal,"Anikoto series lookup");
+          const payload = await seriesResponse.json();
+          const data = payload?.data ?? payload;
+          const episodes = Array.isArray(data?.episodes) ? data.episodes : [];
+          const episodeRow = episodes.find(item => Number(item.number ?? item.episode ?? item.episode_number) === episode);
+          const embedId = episodeRow?.episode_embed_id;
+          const explicit = episodeRow?.embed_url?.[type];
+          let catalogEmbed = null;
+          if (typeof explicit === "string" && /^https:\/\/megaplay\.buzz\//i.test(explicit)) catalogEmbed = explicit;
+          else if (embedId && /^\d+$/.test(String(embedId))) catalogEmbed = BASE_URL + "/stream/s-2/" + encodeURIComponent(embedId) + "/" + type;
+          if (catalogEmbed) {
+            const result = await resolveEmbed(catalogEmbed,controller.signal);
+            if (result.mapped) {
+              return {provider:"MegaPlay",found:true,available:true,anilistId:id||null,malId:mal||null,
+                anikotoId:catalogMatch.id,episode,type,sources:[result.source]};
+            }
+            failures.push("Anikoto episode embed did not map to a native source.");
+          } else {
+            failures.push("Anikoto catalogue has no embed ID for episode " + episode + ".");
+          }
+        } catch (error) {
+          if (error?.message?.includes("HTTP 403") || error?.message?.includes("HTTP 429")) throw error;
+          failures.push(error.message);
+        }
+      }
+    }
     return {provider:"MegaPlay",found:false,available:false,reason:"mapping_not_found",
-      message:failures.length ? "No MegaPlay mapping for this AniList/MAL ID or Anikoto catalogue entry." :
+      message:failures.length ? "No MegaPlay AniList, MAL or Anikoto episode mapping was found. " + failures.join(" ") :
         "No MegaPlay AniList, MAL or Anikoto episode mapping was found."};
   } finally {
     clearTimeout(timer);
