@@ -76,7 +76,7 @@ test("MegaPlay reports the exact failing upstream stage", async () => {
 
 test("MegaPlay rejects invalid IDs and episode values", async()=>{
   await assert.rejects(resolveMegaPlay({anilistId:0,ep:1,type:"sub"}),/valid AniList ID/);
-  await assert.rejects(resolveMegaPlay({anilistId:154587,ep:0,type:"sub"}),/valid AniList ID/);
+  await assert.rejects(resolveMegaPlay({anilistId:154587,ep:0,type:"sub"}),/valid episode number/);
 });
 
 test("MegaPlay falls back from AniList mapping to MAL mapping", async () => {
