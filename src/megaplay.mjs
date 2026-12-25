@@ -1,9 +1,8 @@
 const BASE_URL = "https://megaplay.buzz";
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36";
+const ALLOWED_PLAYER_HOSTS = new Set(["megaplay.buzz", "www.megaplay.buzz", "vidtube.site", "www.vidtube.site"]);
+const MAX_PLAYER_ROUTES = 4;
 
-// MegaPlay's current player wraps the source JSON in a public AES-256-CBC payload.
-// These values mirror the player implementation; the old plaintext response is
-// still accepted so the resolver survives either response format.
 const MP_KEY = new Uint8Array([
   105,63,76,77,84,65,120,48,81,54,44,58,125,53,48,85,
   0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
@@ -31,6 +30,9 @@ function decodeBase64Url(value) {
 
 async function decodeSourcePayload(payload) {
   if (typeof payload?.sources?.file === "string" && /^https?:\/\//i.test(payload.sources.file)) return payload;
+  if (typeof payload?.file === "string" && /^https?:\/\//i.test(payload.file)) {
+    return { ...payload, sources:{ file:payload.file } };
+  }
   if (typeof payload?.enc !== "string" || !payload.enc) return payload;
   let plaintext;
   try {
@@ -42,7 +44,7 @@ async function decodeSourcePayload(payload) {
   }
   try {
     const decoded = JSON.parse(plaintext);
-    return { ...payload, sources: decoded.sources || { file:decoded.file }, ...decoded };
+    return { ...payload, ...decoded, sources:decoded.sources || { file:decoded.file } };
   } catch {
     throw new Error("MegaPlay encrypted source payload was not valid JSON");
   }
@@ -53,6 +55,74 @@ function normalizeTracks(tracks) {
   return tracks.slice(0, 12).filter(t => t && (t.kind === "captions" || t.kind === "subtitles") &&
     typeof t.file === "string" && /^https?:\/\//i.test(t.file))
     .map(t => ({ url:t.file, label:String(t.label || "Subtitles").slice(0,48) }));
+}
+
+function discoverPlayerRoutes(html, canonicalUrl) {
+  const routes = [canonicalUrl];
+  const seen = new Set(routes);
+  const attrPattern = /\b(?:href|src)\s*=\s*["']([^"'<>]+)["']/gi;
+  let match;
+  while ((match = attrPattern.exec(html)) && routes.length < MAX_PLAYER_ROUTES) {
+    let candidate;
+    try { candidate = new URL(match[1], canonicalUrl); } catch (_) { continue; }
+    const host = candidate.hostname.toLowerCase();
+    if (!ALLOWED_PLAYER_HOSTS.has(host)) continue;
+    if (!/^https?:$/.test(candidate.protocol)) continue;
+    if (!/\/stream\/(?:ani|mal)\/\d+\/\d+\/(?:sub|dub)(?:[/?#]|$)/i.test(candidate.pathname + candidate.search)) continue;
+    const key = candidate.toString();
+    if (!seen.has(key)) { seen.add(key); routes.push(key); }
+  }
+  return routes;
+}
+
+function sourceEndpointCandidates(routeUrl, fileId) {
+  const route = new URL(routeUrl);
+  const prefix = route.pathname.replace(/\/stream\/.*$/i, "/stream");
+  const base = route.origin + (prefix === route.pathname ? "/stream" : prefix);
+  const fresh = new URL(base + "/getSourcesNew");
+  fresh.searchParams.set("id", fileId);
+  const legacy = new URL(base + "/getSources");
+  legacy.searchParams.set("id", fileId);
+  legacy.searchParams.set("platform", "OTHER");
+  legacy.searchParams.set("st", "other");
+  return [fresh.toString(), legacy.toString()];
+}
+
+async function resolveRoute(routeUrl, fileId, controller) {
+  const endpoints = sourceEndpointCandidates(routeUrl, fileId);
+  const errors = [];
+  for (let i = 0; i < endpoints.length; i++) {
+    const endpoint = endpoints[i];
+    const label = i === 0 ? "getSourcesNew" : "getSources fallback";
+    try {
+      const response = await fetchStage(endpoint, {
+        headers: {
+          "User-Agent":UA,
+          "Accept":"application/json,text/plain,*/*",
+          "Referer":routeUrl,
+          "X-Requested-With":"XMLHttpRequest"
+        }
+      }, controller.signal, label);
+      let payload;
+      try { payload = await response.json(); }
+      catch { throw new Error("MegaPlay " + label + " response was not JSON"); }
+      payload = await decodeSourcePayload(payload);
+      const file = payload?.sources?.file;
+      if (typeof file !== "string" || !/^https?:\/\//i.test(file)) {
+        throw new Error("MegaPlay " + label + " returned no usable video URL");
+      }
+      return {
+        url:file, referer:routeUrl, provider:"MegaPlay",
+        route:routeUrl, sourceEndpoint:label,
+        subtitles:normalizeTracks(payload.tracks),
+        intro:payload.intro || null, outro:payload.outro || null
+      };
+    } catch (error) {
+      errors.push(error.message || String(error));
+      if (controller.signal.aborted) throw error;
+    }
+  }
+  throw new Error(errors.join(" · "));
 }
 
 export async function resolveMegaPlay({ anilistId, ep, type = "sub" }) {
@@ -86,30 +156,30 @@ export async function resolveMegaPlay({ anilistId, ep, type = "sub" }) {
         embedResponse.status + ", " + (embedResponse.headers.get("content-type") || "unknown content type") + ").");
     }
 
-    const sourcesUrl = BASE_URL + "/stream/getSourcesNew?id=" + encodeURIComponent(fileId);
-    const sourcesResponse = await fetchStage(sourcesUrl, {
-      headers: {
-        "User-Agent":UA,
-        "Accept":"application/json,text/plain,*/*",
-        "Referer":embedUrl,
-        "X-Requested-With":"XMLHttpRequest"
+    const routes = discoverPlayerRoutes(html, embedUrl);
+    const attempts = await Promise.allSettled(routes.map(route => resolveRoute(route, fileId, controller)));
+    const sources = [], failures = [];
+    attempts.forEach((attempt, index) => {
+      if (attempt.status === "fulfilled") {
+        if (!sources.some(source => source.url === attempt.value.url)) sources.push(attempt.value);
+      } else {
+        failures.push({ route:routes[index], error:attempt.reason?.message || String(attempt.reason) });
       }
-    }, controller.signal, "source metadata request");
-    let payload;
-    try { payload = await sourcesResponse.json(); }
-    catch { throw new Error("MegaPlay source metadata response was not JSON."); }
-    payload = await decodeSourcePayload(payload);
-    const file = payload?.sources?.file;
-    if (typeof file !== "string" || !/^https?:\/\//i.test(file)) {
-      throw new Error("MegaPlay source metadata returned no usable video URL (data-id " + fileId + ").");
+    });
+    if (!sources.length) {
+      throw new Error("MegaPlay source resolution failed across " + routes.length + " player route(s): " +
+        failures.map(item => item.route + " · " + item.error).join(" | "));
     }
     return {
       provider:"MegaPlay", found:true, available:true,
       anilistId:id, episode, type,
-      sources:[{
-        url:file, referer:embedUrl, provider:"MegaPlay",
-        subtitles:normalizeTracks(payload.tracks)
-      }]
+      resolution:{
+        strategy:"discovered-player-routes",
+        routesTried:routes.length,
+        routesSucceeded:sources.length,
+        failures
+      },
+      sources
     };
   } finally {
     clearTimeout(timer);
