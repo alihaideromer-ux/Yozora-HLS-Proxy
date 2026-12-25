@@ -74,6 +74,46 @@ test("MegaPlay reports the exact failing upstream stage", async () => {
   });
 });
 
+test("MegaPlay uses the anime-sdk legacy getSources endpoint when the new endpoint is unavailable", async () => {
+  const requested=[];
+  await withFetch(async input => {
+    const url=new URL(input); requested.push(url.pathname);
+    if(url.pathname==="/stream/ani/154587/1/sub") return new Response('<div data-id="174611"></div>');
+    if(url.pathname==="/stream/getSourcesNew") return new Response("not found",{status:404});
+    if(url.pathname==="/stream/getSources") return Response.json({sources:{file:"https://media.example/sdk-legacy.m3u8"},tracks:[]});
+    throw new Error("Unexpected request "+url.href);
+  },async()=>{
+    const result=await resolveMegaPlay({anilistId:154587,ep:1,type:"sub"});
+    assert.equal(result.sources[0].url,"https://media.example/sdk-legacy.m3u8");
+    assert.ok(requested.includes("/stream/getSources"));
+  });
+});
+
+test("MegaPlay searches AniList titles when no catalogue ID is supplied", async () => {
+  await withFetch(async (input, options) => {
+    const url=new URL(input);
+    if(url.hostname==="graphql.anilist.co") {
+      assert.equal(options.method,"POST");
+      const body=JSON.parse(options.body);
+      assert.equal(body.variables.search,"The Exiled Heavy Knight Knows How to Game the System");
+      return Response.json({data:{Page:{media:[{
+        id:186742,idMal:61014,episodes:12,seasonYear:2025,
+        title:{english:"The Exiled Heavy Knight Knows How to Game the System",romaji:"",native:""},
+        synonyms:[]
+      }]}}});
+    }
+    if(url.pathname==="/stream/ani/186742/1/sub") return new Response('<div data-id="174612"></div>');
+    if(url.pathname==="/stream/getSourcesNew") return Response.json({sources:{file:"https://media.example/exiled-heavy-knight.m3u8"},tracks:[]});
+    throw new Error("Unexpected request "+url.href);
+  },async()=>{
+    const result=await resolveMegaPlay({title:"The Exiled Heavy Knight Knows How to Game the System",ep:1,type:"sub"});
+    assert.equal(result.available,true);
+    assert.equal(result.anilistId,186742);
+    assert.equal(result.mappingMethod,"anilist-title-search");
+    assert.equal(result.sources[0].url,"https://media.example/exiled-heavy-knight.m3u8");
+  });
+});
+
 test("MegaPlay rejects invalid IDs and episode values", async()=>{
   await assert.rejects(resolveMegaPlay({anilistId:0,ep:1,type:"sub"}),/valid AniList ID/);
   await assert.rejects(resolveMegaPlay({anilistId:154587,ep:0,type:"sub"}),/valid episode number/);
