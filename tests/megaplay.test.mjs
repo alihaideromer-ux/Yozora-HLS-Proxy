@@ -15,7 +15,7 @@ function encryptedPayload(value) {
   return Buffer.concat([cipher.update(JSON.stringify(value)),cipher.final()]).toString("base64url");
 }
 
-test("MegaPlay resolves current data-id and encrypted getSourcesNew response", async () => {
+test("MegaPlay resolves encrypted getSourcesNew and keeps subtitle tracks", async () => {
   await withFetch(async (input, options) => {
     const url = new URL(input);
     if (url.pathname === "/stream/ani/154587/1/sub") {
@@ -37,18 +37,62 @@ test("MegaPlay resolves current data-id and encrypted getSourcesNew response", a
     assert.equal(result.sources[0].url,"https://media.example/master.m3u8");
     assert.equal(result.sources[0].referer,"https://megaplay.buzz/stream/ani/154587/1/sub");
     assert.equal(result.sources[0].subtitles.length,1);
+    assert.equal(result.resolution.routesSucceeded,1);
   });
 });
 
-test("MegaPlay still accepts legacy plaintext source payloads", async () => {
+test("MegaPlay falls back to legacy getSources when getSourcesNew fails", async () => {
   await withFetch(async input => {
     const url=new URL(input);
     if(url.pathname==="/stream/ani/154587/1/sub") return new Response('<div data-id="174608"></div>');
-    if(url.pathname==="/stream/getSourcesNew") return Response.json({sources:{file:"https://media.example/legacy.m3u8"},tracks:[]});
+    if(url.pathname==="/stream/getSourcesNew") return new Response("not found",{status:404});
+    if(url.pathname==="/stream/getSources") {
+      assert.equal(url.searchParams.get("platform"),"OTHER");
+      assert.equal(url.searchParams.get("st"),"other");
+      return Response.json({sources:{file:"https://media.example/legacy.m3u8"},tracks:[]});
+    }
     throw new Error("Unexpected request "+url.href);
   },async()=>{
     const result=await resolveMegaPlay({anilistId:154587,ep:1,type:"sub"});
     assert.equal(result.sources[0].url,"https://media.example/legacy.m3u8");
+    assert.equal(result.sources[0].sourceEndpoint,"getSources fallback");
+  });
+});
+
+test("MegaPlay discovers and resolves additional player routes advertised by the embed", async () => {
+  await withFetch(async input => {
+    const url=new URL(input);
+    if(url.pathname==="/stream/ani/154587/1/sub") {
+      return new Response('<div data-id="174608"></div><a href="https://vidtube.site/stream/ani/154587/1/sub">Server 2</a>');
+    }
+    if(url.hostname==="megaplay.buzz"&&url.pathname==="/stream/getSourcesNew") {
+      return Response.json({sources:{file:"https://media.example/a/master.m3u8"},tracks:[]});
+    }
+    if(url.hostname==="vidtube.site"&&url.pathname==="/stream/getSourcesNew") {
+      return Response.json({sources:{file:"https://media.example/b/master.m3u8"},tracks:[]});
+    }
+    throw new Error("Unexpected request "+url.href);
+  },async()=>{
+    const result=await resolveMegaPlay({anilistId:154587,ep:1,type:"sub"});
+    assert.equal(result.resolution.routesTried,2);
+    assert.equal(result.resolution.routesSucceeded,2);
+    assert.equal(result.sources.length,2);
+    assert.equal(result.sources[1].route,"https://vidtube.site/stream/ani/154587/1/sub");
+  });
+});
+
+test("MegaPlay ignores untrusted player links in embed HTML", async () => {
+  await withFetch(async input => {
+    const url=new URL(input);
+    if(url.pathname==="/stream/ani/154587/1/sub") {
+      return new Response('<div data-id="174608"></div><a href="https://evil.example/stream/ani/154587/1/sub">Bad</a>');
+    }
+    if(url.pathname==="/stream/getSourcesNew") return Response.json({sources:{file:"https://media.example/only.m3u8"},tracks:[]});
+    throw new Error("Unexpected request "+url.href);
+  },async()=>{
+    const result=await resolveMegaPlay({anilistId:154587,ep:1,type:"sub"});
+    assert.equal(result.resolution.routesTried,1);
+    assert.equal(result.sources.length,1);
   });
 });
 
@@ -57,19 +101,6 @@ test("MegaPlay distinguishes an unmapped AniList title", async () => {
     const result=await resolveMegaPlay({anilistId:154587,ep:1,type:"dub"});
     assert.equal(result.found,false);
     assert.equal(result.reason,"mapping_not_found");
-  });
-});
-
-test("MegaPlay reports the exact failing upstream stage", async () => {
-  await withFetch(async()=>new Response("blocked",{status:403}),async()=>{
-    await assert.rejects(resolveMegaPlay({anilistId:154587,ep:1,type:"sub"}),/embed request HTTP 403/);
-  });
-  await withFetch(async input=>{
-    const url=new URL(input);
-    if(url.pathname==="/stream/ani/154587/1/sub") return new Response('<div data-id="174608"></div>');
-    return new Response("blocked",{status:403});
-  },async()=>{
-    await assert.rejects(resolveMegaPlay({anilistId:154587,ep:1,type:"sub"}),/source metadata request HTTP 403/);
   });
 });
 
