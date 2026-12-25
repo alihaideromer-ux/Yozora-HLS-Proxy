@@ -28,10 +28,10 @@ test("Xanime resolver skips catalogue search when a selected series path is supp
     calls.push(url.pathname);
     if (url.pathname === "/title/example-series/q-data.json") {
       return new Response(JSON.stringify({ _objs: [
-        { ep_id:"42", ep_index:1, ani_id:"7", epPath:"/title/example-series/42-episode-1" }
+        { ep_id:"42", ep_index:1, ani_id:"7", epPath:"/title/7/42-episode-1" }
       ] }), { status:200 });
     }
-    if (url.pathname === "/title/example-series/42-episode-1/q-data.json") {
+    if (url.pathname === "/title/7/42-episode-1/q-data.json") {
       return new Response(JSON.stringify({ _objs: [
         { ep_id:"42", src_type:"sub", souPath:"https://cdn.example/master.m3u8", track:[] }
       ] }), { status:200 });
@@ -44,6 +44,6 @@ test("Xanime resolver skips catalogue search when a selected series path is supp
       anilistId: 123, malId: 456, title:"Example Series", ep:1, type:"sub", seriesPath:"/title/example-series"
     });
     assert.equal(result.sources.length, 1);
-    assert.deepEqual(calls, ["/title/example-series/q-data.json", "/title/example-series/42-episode-1/q-data.json"]);
+    assert.deepEqual(calls, ["/title/example-series/q-data.json", "/title/7/42-episode-1/q-data.json"]);
   } finally { globalThis.fetch = original; }
 });
