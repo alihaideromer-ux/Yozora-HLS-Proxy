@@ -73,6 +73,7 @@ export async function resolveAnimeParadise({ title, ep, type = "sub" }) {
       throw new Error("AnimeParadise did not return a valid stream link.");
     }
     const streamUrl = STREAM_BASE + "/m3u8?url=" + encodeURIComponent(streamLink);
+    const subtitles = normalizeSubtitles(resolved?.data?.episode?.subData);
     return {
       provider: "AnimeParadise",
       found: true,
@@ -80,7 +81,17 @@ export async function resolveAnimeParadise({ title, ep, type = "sub" }) {
       title: anime.alternativeTitle?.english || anime.title,
       episode: episodeNumber,
       type: "sub",
-      sources: [{ url: streamUrl, referer: REFERER, provider: "AnimeParadise", subtitles: normalizeSubtitles(resolved?.data?.episode?.subData) }]
+      subtitleCapabilities: {
+        audioModes: ["sub"],
+        delivery: subtitles.length ? "external-tracks" : "no-external-tracks-reported",
+        hardsubRequest: "undocumented",
+        hardsubAvailable: "unknown"
+      },
+      sources: [{
+        url: streamUrl, referer: REFERER, provider: "AnimeParadise", subtitles,
+        subtitleDelivery: subtitles.length ? "external-tracks" : "no-external-tracks-reported",
+        hardsubAvailable: "unknown"
+      }]
     };
   } finally {
     clearTimeout(timer);
