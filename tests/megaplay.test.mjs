@@ -62,13 +62,18 @@ test("MegaPlay falls back to legacy getSources when getSourcesNew fails", async 
 test("MegaPlay discovers and resolves additional player routes advertised by the embed", async () => {
   await withFetch(async input => {
     const url=new URL(input);
-    if(url.pathname==="/stream/ani/154587/1/sub") {
+    if(url.hostname==="megaplay.buzz"&&url.pathname==="/stream/ani/154587/1/sub") {
       return new Response('<div data-id="174608"></div><a href="https://vidtube.site/stream/ani/154587/1/sub">Server 2</a>');
     }
+    if(url.hostname==="vidtube.site"&&url.pathname==="/stream/ani/154587/1/sub") {
+      return new Response('<div data-id="174609"></div>');
+    }
     if(url.hostname==="megaplay.buzz"&&url.pathname==="/stream/getSourcesNew") {
+      assert.equal(url.searchParams.get("id"),"174608");
       return Response.json({sources:{file:"https://media.example/a/master.m3u8"},tracks:[]});
     }
     if(url.hostname==="vidtube.site"&&url.pathname==="/stream/getSourcesNew") {
+      assert.equal(url.searchParams.get("id"),"174609");
       return Response.json({sources:{file:"https://media.example/b/master.m3u8"},tracks:[]});
     }
     throw new Error("Unexpected request "+url.href);
