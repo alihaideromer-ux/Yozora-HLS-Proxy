@@ -109,7 +109,7 @@ async function handle(request, env) {
         const malId = Number(item.ani_id_mal || item.mal_id || item.malId || 0) || null;
         return {id,malId,title,aliases,path};
       }).filter(item => item.id > 0 && item.path && item.title &&
-        (item.title.toLowerCase().includes(needle) || item.path.toLowerCase().includes(needle.replace(/\s+/g,"-"))))
+        (item.aliases.some(title => title.toLowerCase().includes(needle) || needle.includes(title.toLowerCase())) || item.title.toLowerCase().includes(needle) || item.path.toLowerCase().includes(needle.replace(/\s+/g,"-"))))
         .slice(0,12);
       return Response.json({results},{headers:cors});
     } catch(error) {
