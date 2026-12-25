@@ -1,0 +1,10 @@
+name = "yozora-hls-proxy-staging"
+account_id = "6af2b17847fbb24ab81173593af0ff85"
+main = "src/index.js"
+compatibility_date = "2026-12-23"
+
+[vars]
+CORS_ORIGINS = "https://tsukiro-git-playback-engine-v060-integration-personal-a8df.vercel.app,https://tsukiro-nrg6uw3um-personal-a8df.vercel.app,https://yozora-playback-engine-git-preview-lab-uxui-v1-personal-a8df.vercel.app,https://yozora-playback-engine-j09a847du-personal-a8df.vercel.app,https://alihaideromer-ux.github.io,https://83986e01.tsukiro-pr-preview.pages.dev,https://4b0b7879.tsukiro-pr-preview.pages.dev,https://playback-engine-v0-6-0-integration.tsukiro-pr-preview.pages.dev,https://pwa-foundation-v1.tsukiro-pr-preview.pages.dev,https://94e388c2.yozora-engine-pr-preview.pages.dev,https://2a45f3ae.yozora-engine-pr-preview.pages.dev,https://6a94df4c.yozora-engine-pr-preview.pages.dev,https://11943e89.yozora-engine-pr-preview.pages.dev,https://1b60df4c.yozora-engine-pr-preview.pages.dev,https://engine-megaplay-multiroute.yozora-engine-pr-preview.pages.dev,https://engine-hardsub-capabilities.yozora-engine-pr-preview.pages.dev,https://preview-lab.yozora-engine-pr-preview.pages.dev"
+ALLOWED_HOSTS = "test-streams.mux.dev,samplefiles-cdn.com,dodocast.com,httpbingo.org,beta.cno.to,xanivsrc5.org,xanivsrc3.org,xanivsrc4.org,xanivsrc1.org,xanivsrc2.org,stream.animeparadise.moe,xanivsrc6.org,megaplay.buzz,fetch1.nexabloom.top,fetch.nexabloom.top,hls.krussdomi.com,nekotube.cc,kotocdn.site,mewstream.buzz,lostproject.club,voltara.click,mysubsplay.com"
+
+# This isolated config is deployed only to yozora-hls-proxy-staging by GitHub Actions.

@@ -23,3 +23,14 @@ test("preserves explicitly configured provider hosts and subdomains", () => {
 });
 
 console.log("Proxy host policy tests passed: numbered Xanime CDN family, lookalike rejection, and configured hosts.");
+
+test("allows documented MegaPlay media CDN families and subdomains", () => {
+  for (const host of ["kotocdn.site","megap.kotocdn.site","mewstream.buzz","cdn.mewstream.buzz","lostproject.club","voltara.click"]) {
+    assert.equal(isAllowedHost(host, env), true, host + " should be allowed");
+  }
+});
+test("rejects lookalike MegaPlay CDN hostnames", () => {
+  for (const host of ["evil-kotocdn.site","kotocdn.site.evil.test","notmewstream.buzz"]) {
+    assert.equal(isAllowedHost(host, env), false, host + " should be rejected");
+  }
+});

@@ -24,6 +24,7 @@ test("MegaPlay resolves current data-id and encrypted getSourcesNew response", a
     }
     if (url.pathname === "/stream/getSourcesNew" && url.searchParams.get("id") === "174608") {
       assert.equal(options.headers.Referer,"https://megaplay.buzz/stream/ani/154587/1/sub");
+      assert.equal(options.headers.Origin,"https://megaplay.buzz");
       assert.equal(options.headers["X-Requested-With"],"XMLHttpRequest");
       return Response.json({enc:encryptedPayload({file:"https://media.example/master.m3u8"}),tracks:[
         {kind:"captions",file:"https://media.example/en.vtt",label:"English"},
@@ -35,7 +36,7 @@ test("MegaPlay resolves current data-id and encrypted getSourcesNew response", a
     const result=await resolveMegaPlay({anilistId:154587,ep:1,type:"sub"});
     assert.equal(result.available,true);
     assert.equal(result.sources[0].url,"https://media.example/master.m3u8");
-    assert.equal(result.sources[0].referer,"https://megaplay.buzz/stream/ani/154587/1/sub");
+    assert.equal(result.sources[0].referer,"https://megaplay.buzz/");
     assert.equal(result.sources[0].subtitles.length,1);
   });
 });
@@ -75,5 +76,47 @@ test("MegaPlay reports the exact failing upstream stage", async () => {
 
 test("MegaPlay rejects invalid IDs and episode values", async()=>{
   await assert.rejects(resolveMegaPlay({anilistId:0,ep:1,type:"sub"}),/valid AniList ID/);
-  await assert.rejects(resolveMegaPlay({anilistId:154587,ep:0,type:"sub"}),/valid AniList ID/);
+  await assert.rejects(resolveMegaPlay({anilistId:154587,ep:0,type:"sub"}),/valid episode number/);
+});
+
+test("MegaPlay falls back from AniList mapping to MAL mapping", async () => {
+  const requested=[];
+  await withFetch(async (input, options) => {
+    const url=new URL(input); requested.push(url.pathname);
+    if(url.pathname==="/stream/ani/154587/1/sub") return new Response("not found",{status:404});
+    if(url.pathname==="/stream/mal/5114/1/sub") {
+      assert.equal(options.headers.Referer,"https://megaplay.buzz/");
+      return new Response('<div data-id="174609"></div>');
+    }
+    if(url.pathname==="/stream/getSourcesNew") return Response.json({sources:{file:"https://media.example/mal.m3u8"},tracks:[]});
+    throw new Error("Unexpected request "+url.href);
+  },async()=>{
+    const result=await resolveMegaPlay({anilistId:154587,malId:5114,ep:1,type:"sub"});
+    assert.equal(result.available,true);
+    assert.equal(result.sources[0].url,"https://media.example/mal.m3u8");
+    assert.ok(requested.includes("/stream/mal/5114/1/sub"));
+  });
+});
+
+test("MegaPlay uses Anikoto episode embed IDs when external ID mappings are missing", async () => {
+  const requested=[];
+  await withFetch(async (input, options) => {
+    const url=new URL(input); requested.push(url.pathname);
+    if(url.pathname==="/recent-anime") return Response.json({data:[{id:77,title:"Catalog Only Series"}]});
+    if(url.pathname==="/series/77") return Response.json({data:{episodes:[
+      {number:1,episode_embed_id:"835403",embed_url:{sub:"https://megaplay.buzz/stream/s-2/835403/sub"}}
+    ]}});
+    if(url.pathname==="/stream/s-2/835403/sub") {
+      assert.equal(options.headers.Referer,"https://megaplay.buzz/");
+      return new Response('<div data-id="174610"></div>');
+    }
+    if(url.pathname==="/stream/getSourcesNew") return Response.json({sources:{file:"https://media.example/catalog.m3u8"},tracks:[]});
+    throw new Error("Unexpected request "+url.href);
+  },async()=>{
+    const result=await resolveMegaPlay({title:"Catalog Only Series",ep:1,type:"sub"});
+    assert.equal(result.available,true);
+    assert.equal(result.anikotoId,"77");
+    assert.equal(result.sources[0].url,"https://media.example/catalog.m3u8");
+    assert.ok(requested.includes("/series/77"));
+  });
 });

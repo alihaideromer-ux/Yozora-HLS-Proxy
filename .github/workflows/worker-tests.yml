@@ -2,22 +2,24 @@ name: HLS Proxy regression tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, multi-provider-title-discovery-v1]
     paths:
       - "src/**"
       - "tests/**"
       - "package.json"
       - "package-lock.json"
       - "wrangler.toml"
+      - "wrangler.staging.toml"
       - ".github/workflows/worker-tests.yml"
   pull_request:
-    branches: [main]
+    branches: [main, multi-provider-title-discovery-v1]
     paths:
       - "src/**"
       - "tests/**"
       - "package.json"
       - "package-lock.json"
       - "wrangler.toml"
+      - "wrangler.staging.toml"
       - ".github/workflows/worker-tests.yml"
   workflow_dispatch:
 

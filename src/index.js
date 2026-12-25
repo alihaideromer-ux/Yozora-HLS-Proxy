@@ -1,6 +1,6 @@
 import { rewritePlaylist } from "./playlist.mjs";
 import { resolveXanime, unpackRecords } from "./xanime.mjs";
-import { resolveAnimeParadise } from "./animeparadise.mjs";
+import { resolveAnimeParadise, searchAnimeParadise } from "./animeparadise.mjs";
 import { resolveMegaPlay } from "./megaplay.mjs";
 import { searchAniListIdentity } from "./kitsu-identity.mjs";
 import { isAllowedHost } from "./proxy-policy.mjs";
@@ -147,6 +147,14 @@ async function handle(request, env) {
       return Response.json({error:error?.message || "AniList search failed"},{status:502,headers:cors});
     }
   }
+  if (url.pathname === "/provider/animeparadise-search" && request.method === "GET") {
+    try {
+      const result = await searchAnimeParadise(url.searchParams.get("q") || "");
+      return Response.json(result, { headers:cors });
+    } catch (error) {
+      return Response.json({ provider:"AnimeParadise", error:error?.message || "AnimeParadise search failed" }, { status:502, headers:cors });
+    }
+  }
   if (url.pathname === "/provider/animeparadise" && request.method === "GET") {
     try {
       const result = await resolveAnimeParadise({
@@ -161,7 +169,7 @@ async function handle(request, env) {
   }
   if (url.pathname === "/provider/megaplay" && request.method === "GET") {
     try {
-      const result = await resolveMegaPlay({ anilistId:url.searchParams.get("anilistId"), ep:url.searchParams.get("ep"), type:url.searchParams.get("type") || "sub" });
+      const result = await resolveMegaPlay({ anilistId:url.searchParams.get("anilistId"), malId:url.searchParams.get("malId"), anikotoId:url.searchParams.get("anikotoId"), title:url.searchParams.get("title"), ep:url.searchParams.get("ep"), type:url.searchParams.get("type") || "sub" });
       return Response.json(result, { headers:cors });
     } catch (error) {
       return Response.json({ provider:"MegaPlay", error:error?.message || "MegaPlay lookup failed" }, { status:502, headers:cors });
@@ -208,8 +216,13 @@ async function handle(request, env) {
     }
     const headers = new Headers(cors);
     headers.set("Cache-Control", "no-store");
-    const contentType = upstream.headers.get("Content-Type") || "application/octet-stream";
-    if (isPlaylist(upstream.url || upstreamUrl, contentType)) {
+    const upstreamContentType = upstream.headers.get("Content-Type") || "application/octet-stream";
+    const requestedPath = new URL(upstreamUrl).pathname.toLowerCase();
+    // Some subtitle CDNs serve valid WebVTT files as application/octet-stream.
+    // Browsers require the text/vtt MIME type for native <track> loading.
+    const isWebVtt = requestedPath.endsWith(".vtt");
+    const contentType = isWebVtt ? "text/vtt; charset=utf-8" : upstreamContentType;
+    if (isPlaylist(upstream.url || upstreamUrl, upstreamContentType)) {
       const body = await upstream.arrayBuffer();
       if (body.byteLength > MAX_PLAYLIST_BYTES) return Response.json({ error: "Playlist exceeds size limit" }, { status: 502, headers });
       const text = new TextDecoder("utf-8").decode(body).replace(/^\uFEFF/, "");
