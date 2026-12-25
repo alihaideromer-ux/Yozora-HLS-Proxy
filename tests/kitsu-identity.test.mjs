@@ -51,9 +51,9 @@ test("Kitsu identity resolver matches Japanese native titles and returns all ali
   await withFetch(async input => {
     const url = new URL(input);
     if (url.pathname === "/api/edge/anime") return Response.json({data:[
-      {id:"進撃",attributes:{canonicalTitle:"Attack on Titan",titles:{en:"Attack on Titan",en_jp:"Shingeki no Kyojin",ja_jp:"進撃の巨人"}}}
+      {id:"2",attributes:{canonicalTitle:"Attack on Titan",titles:{en:"Attack on Titan",en_jp:"Shingeki no Kyojin",ja_jp:"進撃の巨人"}}}
     ]});
-    if (url.pathname === "/api/edge/anime/進撃/mappings") return Response.json({data:[
+    if (url.pathname === "/api/edge/anime/2/mappings") return Response.json({data:[
       {attributes:{externalSite:"anilist/anime",externalId:"16498"}},
       {attributes:{externalSite:"myanimelist/anime",externalId:"16498"}}
     ]});
