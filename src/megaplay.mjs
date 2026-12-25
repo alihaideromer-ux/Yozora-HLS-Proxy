@@ -102,8 +102,8 @@ async function resolveRoute(routeUrl, fallbackFileId, canonicalUrl, controller) 
     if (routeHtml.includes("<title>Error - MegaPlay</title>")) {
       throw new Error("Alternate MegaPlay player has no episode mapping");
     }
-    fileId = routeHtml.match(/\\bdata-id=["'](\\d+)["']/i)?.[1] ||
-      routeHtml.match(/File\\s+(\\d+)\\s+-/i)?.[1] || fallbackFileId;
+    fileId = routeHtml.match(/\bdata-id=["'](\d+)["']/i)?.[1] ||
+      routeHtml.match(/File\s+(\d+)\s+-/i)?.[1] || fallbackFileId;
   }
   const endpoints = sourceEndpointCandidates(routeUrl, fileId);
   const errors = [];
