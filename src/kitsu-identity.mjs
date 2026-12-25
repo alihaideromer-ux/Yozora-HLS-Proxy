@@ -3,7 +3,7 @@ const UA = "Mozilla/5.0 (compatible; YozoraIdentity/1.0)";
 
 function normalize(value) {
   return String(value || "").toLowerCase().normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "").replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
+    .replace(/[\u0300-\u036f]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
 function scoreTitle(query, candidate) {
   const q = normalize(query), c = normalize(candidate);
