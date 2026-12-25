@@ -1,0 +1,26 @@
+name: Staging Worker Health
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/15 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-worker-health
+  cancel-in-progress: true
+
+jobs:
+  smoke-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Run Worker health, CORS and discovery checks
+        run: node scripts/worker-health.mjs
+        env:
+          WORKER_BASE_URL: https://yozora-hls-proxy-staging.alihaideromer.workers.dev
+          TEST_ORIGIN: https://tsukiro-git-playback-engine-v060-integration-personal-a8df.vercel.app
