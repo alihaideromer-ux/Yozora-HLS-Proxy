@@ -3,7 +3,7 @@ const UA = "Mozilla/5.0 (compatible; YozoraIdentity/1.0)";
 
 function normalize(value) {
   return String(value || "").toLowerCase().normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+    .replace(/[\u0300-\u036f]/g, "").replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
 }
 function scoreTitle(query, candidate) {
   const q = normalize(query), c = normalize(candidate);
@@ -33,8 +33,9 @@ export async function searchAniListIdentity(query) {
     const candidates = (payload.data || []).map(item => {
       const a = item.attributes || {};
       const titles = [a.canonicalTitle, ...Object.values(a.titles || {})].filter(Boolean);
-      return { kitsuId:String(item.id), title:a.canonicalTitle || titles[0] || "Untitled", titles,
-        score:Math.max(0,...titles.map(t => scoreTitle(q,t))) };
+      return { kitsuId:String(item.id), title:a.canonicalTitle || a.titles?.en || a.titles?.en_jp || titles[0] || "Untitled", titles,
+        englishTitle:a.titles?.en || a.canonicalTitle || "", romajiTitle:a.titles?.en_jp || "",
+        nativeTitle:a.titles?.ja_jp || a.titles?.ja || "", score:Math.max(0,...titles.map(t => scoreTitle(q,t))) };
     }).filter(x => x.score >= 55).sort((a,b) => b.score-a.score).slice(0,8);
     const mapped = await Promise.all(candidates.map(async item => {
       const mappings = await getJson(BASE + "/anime/" + encodeURIComponent(item.kitsuId) + "/mappings", controller.signal);
@@ -44,6 +45,7 @@ export async function searchAniListIdentity(query) {
       if (!ani) return null;
       return { id:Number(ani.attributes.externalId), anilistId:Number(ani.attributes.externalId),
         malId:mal ? Number(mal.attributes.externalId) : null, title:item.title,
+        aliases:item.titles, englishTitle:item.englishTitle, romajiTitle:item.romajiTitle, nativeTitle:item.nativeTitle,
         kitsuId:item.kitsuId, score:item.score, provider:"Kitsu" };
     }));
     return { provider:"Kitsu", results:mapped.filter(Boolean) };
