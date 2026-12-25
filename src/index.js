@@ -99,13 +99,15 @@ async function handle(request, env) {
       const needle = search.toLowerCase();
       const results = records.map(item => {
         const path = typeof item.aniPath === "string" ? item.aniPath : "";
-        const rawTitle = [item.aniTitle,item.ani_title,item.engTitle,item.english,item.romaji,item.title,item.name,item.aniName,item.name_en,item.title_en].find(v => typeof v === "string" && v.trim()) || "";
+        const aliases = [item.aniTitle,item.ani_title,item.engTitle,item.english,item.romaji,item.title,item.name,item.aniName,item.name_en,item.title_en,item.nativeTitle,item.native_title,item.japanese,item.japaneseTitle,item.title_jp]
+          .filter(v => typeof v === "string" && v.trim()).map(v => v.trim());
+        const rawTitle = aliases[0] || "";
         const slug = path.split("/").filter(Boolean).pop() || "";
         const pathTitle = slug.replace(/-\d+$/, "").replace(/[-_]+/g, " ").replace(/\b\w/g, c => c.toUpperCase()).trim();
-        const title = rawTitle.trim() || pathTitle;
+        const title = rawTitle || pathTitle;
         const id = Number(item.al_id || item.anilist_id || item.aniListId || item.anilistId || 0);
         const malId = Number(item.ani_id_mal || item.mal_id || item.malId || 0) || null;
-        return {id,malId,title,path};
+        return {id,malId,title,aliases,path};
       }).filter(item => item.id > 0 && item.path && item.title &&
         (item.title.toLowerCase().includes(needle) || item.path.toLowerCase().includes(needle.replace(/\s+/g,"-"))))
         .slice(0,12);
