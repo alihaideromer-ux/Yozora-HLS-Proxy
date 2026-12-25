@@ -4,6 +4,7 @@ import { resolveAnimeParadise, searchAnimeParadise } from "./animeparadise.mjs";
 import { resolveMegaPlay } from "./megaplay.mjs";
 import { searchAniListIdentity } from "./kitsu-identity.mjs";
 import { isAllowedHost } from "./proxy-policy.mjs";
+import { isAllowedOrigin } from "./cors-policy.mjs";
 const APP = "Yozora HLS Proxy Worker";
 const MAX_PLAYLIST_BYTES = 5 * 1024 * 1024;
 const MAX_REDIRECTS = 5;
@@ -17,7 +18,7 @@ function corsHeaders(request, env) {
     "Access-Control-Expose-Headers": "Content-Range, Accept-Ranges, Content-Length, Content-Type",
     "Vary": "Origin"
   });
-  if (allowed.includes("*") || allowed.includes(origin)) headers.set("Access-Control-Allow-Origin", allowed.includes("*") ? "*" : origin);
+  if (allowed.includes("*") || isAllowedOrigin(origin, allowed)) headers.set("Access-Control-Allow-Origin", allowed.includes("*") ? "*" : origin);
   return headers;
 }
 
