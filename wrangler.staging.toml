@@ -1,4 +1,5 @@
 name = "yozora-hls-proxy-staging"
+account_id = "6af2b17847fbb24ab81173593af0ff85"
 main = "src/index.js"
 compatibility_date = "2026-12-23"
 
