@@ -46,9 +46,12 @@ export async function resolveXanime({anilistId, malId, title, ep, type, seriesPa
     const mal = Number(malId) || 0;
     if (!animeTitle) throw new Error("AniList title is required for Xanime matching.");
     const referer = XANIME + "/";
-    const search = unpackRecords(await fetchJson(XANIME+"/search/q-data.json?word="+encodeURIComponent(title),referer,controller.signal));
     const requestedPath = String(seriesPath || "").trim().replace(/^https?:\/\/xanime\.me/i,"");
     const normalizedRequestedPath = requestedPath.replace(/^\/watch\//,"/title/");
+    // A previously resolved Xanime series path is already a provider identity.
+    // Use it directly and avoid repeating the provider catalogue search.
+    const search = normalizedRequestedPath ? [] :
+      unpackRecords(await fetchJson(XANIME+"/search/q-data.json?word="+encodeURIComponent(title),referer,controller.signal));
     const matchedSeries = (normalizedRequestedPath ? search.find(n => n.aniPath &&
       n.aniPath.replace(/^\/watch\//,"/title/") === normalizedRequestedPath) : null) ||
       search.find(n => n.aniPath && (Number(n.al_id) === id ||
