@@ -159,6 +159,7 @@ async function handle(request, env) {
     try {
       const result = await resolveAnimeParadise({
         title: url.searchParams.get("title"),
+        providerId: url.searchParams.get("providerId"),
         ep: url.searchParams.get("ep"),
         type: url.searchParams.get("type") || "sub"
       });

@@ -69,3 +69,16 @@ test("AnimeParadise title discovery returns ranked provider-specific matches", a
     assert.equal(result.results[0].title, "Frieren: Beyond Journey's End");
   });
 });
+
+test("AnimeParadise resolver skips title search when a provider ID is supplied", async () => {
+  await withFetch(async input => {
+    const url = new URL(input);
+    if (url.pathname === "/anime/anime-known/episode") return json({ data: [{ uid:"ep-known", number:"2" }] });
+    if (url.pathname === "/ep/ep-known") return json({ data: { episode: { streamLink:"https://origin.example/known.m3u8" } } });
+    throw new Error("Unexpected request " + url.href);
+  }, async () => {
+    const result = await resolveAnimeParadise({ title:"Known Anime", providerId:"anime-known", ep:2, type:"sub" });
+    assert.equal(result.available, true);
+    assert.equal(result.episode, 2);
+  });
+});
