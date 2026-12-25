@@ -215,8 +215,13 @@ async function handle(request, env) {
     }
     const headers = new Headers(cors);
     headers.set("Cache-Control", "no-store");
-    const contentType = upstream.headers.get("Content-Type") || "application/octet-stream";
-    if (isPlaylist(upstream.url || upstreamUrl, contentType)) {
+    const upstreamContentType = upstream.headers.get("Content-Type") || "application/octet-stream";
+    const requestedPath = new URL(upstreamUrl).pathname.toLowerCase();
+    // Some subtitle CDNs serve valid WebVTT files as application/octet-stream.
+    // Browsers require the text/vtt MIME type for native <track> loading.
+    const isWebVtt = requestedPath.endsWith(".vtt");
+    const contentType = isWebVtt ? "text/vtt; charset=utf-8" : upstreamContentType;
+    if (isPlaylist(upstream.url || upstreamUrl, upstreamContentType)) {
       const body = await upstream.arrayBuffer();
       if (body.byteLength > MAX_PLAYLIST_BYTES) return Response.json({ error: "Playlist exceeds size limit" }, { status: 502, headers });
       const text = new TextDecoder("utf-8").decode(body).replace(/^\uFEFF/, "");
