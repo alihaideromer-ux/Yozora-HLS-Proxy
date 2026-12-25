@@ -92,6 +92,7 @@ test("MegaPlay uses the anime-sdk legacy getSources endpoint when the new endpoi
 test("MegaPlay searches AniList titles when no catalogue ID is supplied", async () => {
   await withFetch(async (input, options) => {
     const url=new URL(input);
+    if(url.pathname==="/stream/ani/999999/1/sub") return new Response("<title>Error - MegaPlay</title>");
     if(url.hostname==="graphql.anilist.co") {
       assert.equal(options.method,"POST");
       const body=JSON.parse(options.body);
@@ -106,7 +107,7 @@ test("MegaPlay searches AniList titles when no catalogue ID is supplied", async 
     if(url.pathname==="/stream/getSourcesNew") return Response.json({sources:{file:"https://media.example/exiled-heavy-knight.m3u8"},tracks:[]});
     throw new Error("Unexpected request "+url.href);
   },async()=>{
-    const result=await resolveMegaPlay({title:"The Exiled Heavy Knight Knows How to Game the System",ep:1,type:"sub"});
+    const result=await resolveMegaPlay({anilistId:999999,title:"The Exiled Heavy Knight Knows How to Game the System",ep:1,type:"sub"});
     assert.equal(result.available,true);
     assert.equal(result.anilistId,186742);
     assert.equal(result.mappingMethod,"anilist-title-search");
