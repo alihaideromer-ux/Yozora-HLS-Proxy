@@ -103,12 +103,21 @@ export async function resolveMegaPlay({ anilistId, ep, type = "sub" }) {
     if (typeof file !== "string" || !/^https?:\/\//i.test(file)) {
       throw new Error("MegaPlay source metadata returned no usable video URL (data-id " + fileId + ").");
     }
+    const subtitles = normalizeTracks(payload.tracks);
     return {
       provider:"MegaPlay", found:true, available:true,
       anilistId:id, episode, type,
+      subtitleCapabilities:{
+        audioModes:["sub","dub"],
+        delivery:subtitles.length ? "external-tracks" : "no-external-tracks-reported",
+        hardsubRequest:"undocumented",
+        hardsubAvailable:"unknown"
+      },
       sources:[{
         url:file, referer:embedUrl, provider:"MegaPlay",
-        subtitles:normalizeTracks(payload.tracks)
+        subtitles,
+        subtitleDelivery:subtitles.length ? "external-tracks" : "no-external-tracks-reported",
+        hardsubAvailable:"unknown"
       }]
     };
   } finally {
