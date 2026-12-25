@@ -1,0 +1,7 @@
+name = "yozora-hls-proxy-staging"
+main = "src/index.js"
+compatibility_date = "2026-12-23"
+
+[vars]
+CORS_ORIGINS = "https://tsukiro-git-playback-engine-v060-integration-personal-a8df.vercel.app,https://yozora-playback-engine-git-preview-lab-uxui-v1-personal-a8df.vercel.app,https://yozora-playback-engine-j09a847du-personal-a8df.vercel.app,https://alihaideromer-ux.github.io"
+ALLOWED_HOSTS = "test-streams.mux.dev,samplefiles-cdn.com,dodocast.com,httpbingo.org,beta.cno.to,xanivsrc5.org,xanivsrc3.org,xanivsrc4.org,xanivsrc1.org,xanivsrc2.org,stream.animeparadise.moe,xanivsrc6.org,megaplay.buzz,fetch1.nexabloom.top,nekotube.cc,kotocdn.site,mewstream.buzz,lostproject.club,voltara.click,mysubsplay.com"
