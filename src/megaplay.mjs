@@ -88,7 +88,23 @@ function sourceEndpointCandidates(routeUrl, fileId) {
   return [fresh.toString(), legacy.toString()];
 }
 
-async function resolveRoute(routeUrl, fileId, controller) {
+async function resolveRoute(routeUrl, fallbackFileId, canonicalUrl, controller) {
+  let fileId = fallbackFileId;
+  if (routeUrl !== canonicalUrl) {
+    const routePage = await fetchStage(routeUrl, {
+      headers:{
+        "User-Agent":UA,
+        "Accept":"text/html,application/xhtml+xml,application/json,text/plain,*/*",
+        "Referer":BASE_URL + "/"
+      }
+    }, controller.signal, "alternate player embed request");
+    const routeHtml = await routePage.text();
+    if (routeHtml.includes("<title>Error - MegaPlay</title>")) {
+      throw new Error("Alternate MegaPlay player has no episode mapping");
+    }
+    fileId = routeHtml.match(/\\bdata-id=["'](\\d+)["']/i)?.[1] ||
+      routeHtml.match(/File\\s+(\\d+)\\s+-/i)?.[1] || fallbackFileId;
+  }
   const endpoints = sourceEndpointCandidates(routeUrl, fileId);
   const errors = [];
   for (let i = 0; i < endpoints.length; i++) {
@@ -157,7 +173,7 @@ export async function resolveMegaPlay({ anilistId, ep, type = "sub" }) {
     }
 
     const routes = discoverPlayerRoutes(html, embedUrl);
-    const attempts = await Promise.allSettled(routes.map(route => resolveRoute(route, fileId, controller)));
+    const attempts = await Promise.allSettled(routes.map(route => resolveRoute(route, fileId, embedUrl, controller)));
     const sources = [], failures = [];
     attempts.forEach((attempt, index) => {
       if (attempt.status === "fulfilled") {
