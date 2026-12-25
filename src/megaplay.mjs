@@ -264,7 +264,7 @@ export async function resolveMegaPlay({ anilistId, malId, anikotoId, title, ep, 
     if (title) {
       try {
         const titleCandidates = await searchAniListCandidates(title,controller.signal);
-        const attempted = new Set([id, mal].filter(Boolean));
+        const attempted = new Set([id].filter(Boolean));
         const alternatives = titleCandidates.filter(item => !attempted.has(item.id));
         const tasks = alternatives.map(async candidate => {
           const candidateUrl = BASE_URL + "/stream/ani/" + candidate.id + "/" + episode + "/" + type;
@@ -326,8 +326,8 @@ export async function resolveMegaPlay({ anilistId, malId, anikotoId, title, ep, 
       }
     }
     return {provider:"MegaPlay",found:false,available:false,reason:"mapping_not_found",
-      message:failures.length ? "No MegaPlay AniList, MAL or Anikoto episode mapping was found. " + failures.join(" ") :
-        "No MegaPlay AniList, MAL or Anikoto episode mapping was found."};
+      message:failures.length ? "No MegaPlay AniList, MAL, AniList-title-search or Anikoto episode mapping was found. " + failures.join(" ") :
+        "No MegaPlay AniList, MAL, AniList-title-search or Anikoto episode mapping was found."};
   } finally {
     clearTimeout(timer);
   }
