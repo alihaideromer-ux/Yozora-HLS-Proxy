@@ -70,7 +70,7 @@ export async function searchAnimeParadise(title) {
   }
 }
 
-export async function resolveAnimeParadise({ title, ep, type = "sub" }) {
+export async function resolveAnimeParadise({ title, ep, type = "sub", providerId }) {
   const query = String(title || "").trim().slice(0, 160);
   const episodeNumber = Number(ep);
   if (!query || !Number.isSafeInteger(episodeNumber) || episodeNumber < 1) {
@@ -82,16 +82,24 @@ export async function resolveAnimeParadise({ title, ep, type = "sub" }) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 30000);
   try {
-    const search = await fetchJson(API_BASE + "/search?q=" + encodeURIComponent(query) + "&limit=20", controller.signal);
-    const items = Array.isArray(search?.data) ? search.data : [];
-    const requested = normalize(query);
-    const ranked = items.map(item => ({ item, score: titleScore(requested, item) }))
-      .sort((a, b) => b.score - a.score);
-    const match = ranked[0];
-    if (!match || match.score < 70) {
-      return { provider: "AnimeParadise", found: false, reason: "title_not_found", message: "No confident AnimeParadise title match." };
+    let anime;
+    const directProviderId = String(providerId || "").trim();
+    if (directProviderId && /^[a-zA-Z0-9_-]{1,100}$/.test(directProviderId)) {
+      // A selected AnimeParadise catalogue result already contains its own ID.
+      // Reuse it instead of searching the same catalogue again for this episode.
+      anime = { _id: directProviderId, title: query, alternativeTitle: { english: query } };
+    } else {
+      const search = await fetchJson(API_BASE + "/search?q=" + encodeURIComponent(query) + "&limit=20", controller.signal);
+      const items = Array.isArray(search?.data) ? search.data : [];
+      const requested = normalize(query);
+      const ranked = items.map(item => ({ item, score: titleScore(requested, item) }))
+        .sort((a, b) => b.score - a.score);
+      const match = ranked[0];
+      if (!match || match.score < 70) {
+        return { provider: "AnimeParadise", found: false, reason: "title_not_found", message: "No confident AnimeParadise title match." };
+      }
+      anime = match.item;
     }
-    const anime = match.item;
     if (!anime?._id) throw new Error("AnimeParadise search result did not include an anime ID.");
     const episodePayload = await fetchJson(API_BASE + "/anime/" + encodeURIComponent(anime._id) + "/episode", controller.signal);
     const episodes = Array.isArray(episodePayload?.data) ? episodePayload.data : [];
