@@ -50,7 +50,9 @@ async function fetchUpstream(rawUrl, referer, range, env) {
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const u = validateUrl(current, env);
     const headers = new Headers({
-      "User-Agent": env.UPSTREAM_USER_AGENT || "Mozilla/5.0 (compatible; YozoraHLSProxy/1.0)"
+      // Match a normal browser request: MegaPlay media CDNs can reject the
+      // generic bot-style Worker UA even when Referer and Origin are correct.
+      "User-Agent": env.UPSTREAM_USER_AGENT || "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     });
     if (referer) {
       headers.set("Referer", referer);
