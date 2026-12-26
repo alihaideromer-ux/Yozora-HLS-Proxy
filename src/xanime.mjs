@@ -75,6 +75,19 @@ export async function resolveXanime({anilistId, malId, title, ep, type, seriesPa
         url:new URL(n.souPath,XANIME).href, subtitles:subtitleTracks(n.track), provider:"Xanime", referer
       }));
     if (!sources.length) throw new Error("Xanime returned no "+type+" sources for this episode.");
-    return {provider:"Xanime",anilistId:id,episode:episodeNumber,type,sources,referer};
+    const hasExternalTracks = sources.some(source => source.subtitles.length > 0);
+    sources.forEach(source => {
+      source.subtitleDelivery = source.subtitles.length ? "external-tracks" : "no-external-tracks-reported";
+      source.hardsubAvailable = "unknown";
+    });
+    return {
+      provider:"Xanime",anilistId:id,episode:episodeNumber,type,sources,referer,
+      subtitleCapabilities:{
+        audioModes:["sub","dub"],
+        delivery:hasExternalTracks ? "external-tracks" : "no-external-tracks-reported",
+        hardsubRequest:"undocumented",
+        hardsubAvailable:"unknown"
+      }
+    };
   } finally { clearTimeout(timer); }
 }

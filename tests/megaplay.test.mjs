@@ -37,6 +37,9 @@ test("MegaPlay resolves current data-id and encrypted getSourcesNew response", a
     assert.equal(result.sources[0].url,"https://media.example/master.m3u8");
     assert.equal(result.sources[0].referer,"https://megaplay.buzz/stream/ani/154587/1/sub");
     assert.equal(result.sources[0].subtitles.length,1);
+    assert.equal(result.subtitleCapabilities.delivery,"external-tracks");
+    assert.equal(result.subtitleCapabilities.hardsubRequest,"undocumented");
+    assert.equal(result.sources[0].hardsubAvailable,"unknown");
   });
 });
 

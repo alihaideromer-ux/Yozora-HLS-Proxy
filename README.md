@@ -77,3 +77,20 @@ The deploy command updates the existing Worker script name `yozora-hls-proxy`; i
 ## Repository ownership
 
 The previous implementation was maintained inside the Yozora project. This repository is now the source of truth for the standalone Worker. Keep any historical or diagnostic copies in consumer projects clearly marked as archived/reference-only; do not deploy them as independent provider services.
+
+
+## Subtitle delivery and hard-sub status
+
+The provider adapters currently request only the documented audio modes. They do **not** send a hard-sub request:
+
+| Provider | Request modes observed in this Worker | Subtitle data observed | Hard-sub request |
+| --- | --- | --- | --- |
+| MegaPlay | `/stream/ani/{anilistId}/{episode}/sub` or `/dub` | `getSourcesNew` returns external caption/subtitle tracks when available | Not documented |
+| Xanime | `src_type=sub` or `src_type=dub` | Episode source records may contain external `track` entries | Not documented |
+| AnimeParadise | Sub only | Episode response may contain `subData` subtitle entries | Not documented |
+
+MegaPlay's public API documents only the `sub` / `dub` language segment. Its source metadata response exposes a video file and optional subtitle tracks; it does not document a `hardsub` query parameter or a hard-subbed source selector. See https://megaplay.buzz/api.
+
+The Worker now reports `subtitleCapabilities` and per-source `subtitleDelivery` / `hardsubAvailable` metadata. `external-tracks` means subtitles are separate tracks, not burned into the picture. `no-external-tracks-reported` means the provider response supplied no recognized external track; it does **not** prove that the video is hard-subbed. `hardsubAvailable: "unknown"` is intentional until a provider documents or exposes a verifiable hard-subbed variant.
+
+Do not send guessed parameters such as `hardsub=true` or `type=hardsub`: they are not part of the documented provider contract and could break otherwise working resolution. A provider-specific hard-sub request can be added once a real endpoint/parameter or distinct source variant is verified.
