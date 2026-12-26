@@ -6,6 +6,10 @@ This repository owns the proxy runtime, provider resolvers, playlist rewriting, 
 
 **Production Worker:** https://yozora-hls-proxy.alihaideromer.workers.dev
 
+## Multilingual title discovery
+
+The identity endpoints preserve English, romaji, Japanese native titles, and available synonyms. `/provider/animeparadise-search` and `/provider/anime-search` expose alternate title aliases so the shared Playback Engine can expand a query across title variants and merge provider matches into one AniList identity.
+
 ## Endpoints
 
 - `GET /health` — health check

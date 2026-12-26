@@ -100,15 +100,17 @@ async function handle(request, env) {
       const needle = search.toLowerCase();
       const results = records.map(item => {
         const path = typeof item.aniPath === "string" ? item.aniPath : "";
-        const rawTitle = [item.aniTitle,item.ani_title,item.engTitle,item.english,item.romaji,item.title,item.name,item.aniName,item.name_en,item.title_en].find(v => typeof v === "string" && v.trim()) || "";
+        const aliases = [item.aniTitle,item.ani_title,item.engTitle,item.english,item.romaji,item.title,item.name,item.aniName,item.name_en,item.title_en,item.nativeTitle,item.native_title,item.japanese,item.japaneseTitle,item.title_jp]
+          .filter(v => typeof v === "string" && v.trim()).map(v => v.trim());
+        const rawTitle = aliases[0] || "";
         const slug = path.split("/").filter(Boolean).pop() || "";
         const pathTitle = slug.replace(/-\d+$/, "").replace(/[-_]+/g, " ").replace(/\b\w/g, c => c.toUpperCase()).trim();
-        const title = rawTitle.trim() || pathTitle;
+        const title = rawTitle || pathTitle;
         const id = Number(item.al_id || item.anilist_id || item.aniListId || item.anilistId || 0);
         const malId = Number(item.ani_id_mal || item.mal_id || item.malId || 0) || null;
-        return {id,malId,title,path};
+        return {id,malId,title,aliases,path};
       }).filter(item => item.id > 0 && item.path && item.title &&
-        (item.title.toLowerCase().includes(needle) || item.path.toLowerCase().includes(needle.replace(/\s+/g,"-"))))
+        (item.aliases.some(title => title.toLowerCase().includes(needle) || needle.includes(title.toLowerCase())) || item.title.toLowerCase().includes(needle) || item.path.toLowerCase().includes(needle.replace(/\s+/g,"-"))))
         .slice(0,12);
       return Response.json({results},{headers:cors});
     } catch(error) {
@@ -127,7 +129,7 @@ async function handle(request, env) {
     const search = (url.searchParams.get("q") || "").trim().slice(0,100);
     if (search.length < 2) return Response.json({results:[]},{headers:cors});
     try {
-      const query = 'query ($search:String) { Page(perPage:12) { media(search:$search,type:ANIME,sort:SEARCH_MATCH) { id idMal title { romaji english native } coverImage { medium } format episodes seasonYear } } }';
+      const query = 'query ($search:String) { Page(perPage:12) { media(search:$search,type:ANIME,sort:SEARCH_MATCH) { id idMal title { romaji english native } synonyms coverImage { medium } format episodes seasonYear } } }';
       const upstream = await fetch("https://graphql.anilist.co", {
         method:"POST",
         headers:{"Content-Type":"application/json","Accept":"application/json","User-Agent":"Yozora-HLS-Lab/1.0"},
@@ -138,13 +140,39 @@ async function handle(request, env) {
       const results = (payload.data?.Page?.media || []).map(m => ({
         id:m.id, malId:m.idMal || null,
         title:m.title?.english || m.title?.romaji || m.title?.native || "Untitled",
-        romaji:m.title?.romaji || "", native:m.title?.native || "",
+        english:m.title?.english || "", romaji:m.title?.romaji || "", native:m.title?.native || "",
+        aliases:[m.title?.english,m.title?.romaji,m.title?.native,...(Array.isArray(m.synonyms)?m.synonyms:[])].filter(Boolean),
         cover:m.coverImage?.medium || "", format:m.format || "",
         episodes:m.episodes || null, year:m.seasonYear || null
       }));
       return Response.json({results},{headers:cors});
     } catch(error) {
       return Response.json({error:error?.message || "AniList search failed"},{status:502,headers:cors});
+    }
+  }
+  if (url.pathname === "/provider/animeparadise-search" && request.method === "GET") {
+    const search = (url.searchParams.get("q") || "").trim().slice(0,100);
+    if (search.length < 2) return Response.json({results:[]},{headers:cors});
+    try {
+      const upstream = await fetch("https://api.animeparadise.moe/search?q=" + encodeURIComponent(search) + "&limit=20", {
+        headers: { "User-Agent": "Mozilla/5.0 (compatible; YozoraIdentity/1.0)", "Accept": "application/json" }
+      });
+      if (!upstream.ok) throw new Error("AnimeParadise search returned " + upstream.status);
+      const payload = await upstream.json();
+      const rows = Array.isArray(payload?.data) ? payload.data : [];
+      const results = rows.map(item => {
+        const alt = item?.alternativeTitle || {};
+        const aliases = [item?.title, alt.english, alt.romaji, alt.japanese, alt.native]
+          .filter(value => typeof value === "string" && value.trim());
+        return {
+          id: 0, malId: null, title: alt.english || alt.romaji || item?.title || "Untitled",
+          aliases: [...new Set(aliases)], providerId: String(item?._id || ""),
+          provider: "AnimeParadise"
+        };
+      }).filter(item => item.providerId && item.title !== "Untitled").slice(0,12);
+      return Response.json({ provider:"AnimeParadise", results }, { headers:cors });
+    } catch (error) {
+      return Response.json({ provider:"AnimeParadise", error:error?.message || "AnimeParadise search failed" }, { status:502, headers:cors });
     }
   }
   if (url.pathname === "/provider/animeparadise" && request.method === "GET") {
