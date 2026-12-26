@@ -56,3 +56,11 @@ const echoedReferer = echoed.headers?.Referer || echoed.headers?.referer || [];
 assert.ok((Array.isArray(echoedReferer) ? echoedReferer : [echoedReferer]).includes(refererValue), "Upstream did not receive the supplied Referer header");
 console.log("Referer forwarding test passed: upstream received the supplied Referer header.");
 
+
+// Verify media requests use a browser-like User-Agent rather than the old bot-style default.
+const uaResponse = await fetch(proxied("https://httpbingo.org/headers"));
+assert.equal(uaResponse.status, 200, "User-Agent echo endpoint returned HTTP " + uaResponse.status);
+const uaPayload = await uaResponse.json();
+const echoedUa = uaPayload.headers?.["User-Agent"] || uaPayload.headers?.["user-agent"] || [];
+assert.ok((Array.isArray(echoedUa) ? echoedUa : [echoedUa]).some(value => /Chrome\/131/.test(value)), "Upstream did not receive the browser-like Chrome User-Agent");
+console.log("Upstream User-Agent forwarding test passed: browser-like Chrome UA reached upstream.");
