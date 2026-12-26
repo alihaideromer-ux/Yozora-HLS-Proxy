@@ -2,7 +2,7 @@ name: HLS Proxy regression tests
 
 on:
   push:
-    branches: [main, multi-provider-title-discovery-v1]
+    branches: [main, multi-provider-title-discovery-v1, provider-identity-fast-paths-v1]
     paths:
       - "src/**"
       - "tests/**"
@@ -12,7 +12,7 @@ on:
       - "wrangler.staging.toml"
       - ".github/workflows/worker-tests.yml"
   pull_request:
-    branches: [main, multi-provider-title-discovery-v1]
+    branches: [main, multi-provider-title-discovery-v1, provider-identity-fast-paths-v1]
     paths:
       - "src/**"
       - "tests/**"
