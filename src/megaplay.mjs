@@ -1,5 +1,6 @@
 const BASE_URL = "https://megaplay.buzz";
 const ANIKOTO_URL = "https://anikotoapi.site";
+const ANILIST_URL = "https://graphql.anilist.co";
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36";
 const MP_KEY = new Uint8Array([
   105,63,76,77,84,65,120,48,81,54,44,58,125,53,48,85,
@@ -7,6 +8,7 @@ const MP_KEY = new Uint8Array([
 ]);
 const MP_IV = new TextEncoder().encode("W0;27ToaUpl_P%'c");
 const recentCache = new Map();
+const aniListTitleCache = new Map();
 
 async function fetchStage(url, options, signal, stage) {
   let response;
@@ -112,6 +114,59 @@ async function findAnikotoSeries(title, malId, signal) {
   }
   return null;
 }
+function aniListCandidateScore(query, item) {
+  const q = normalize(query);
+  const names = [item?.title?.english,item?.title?.romaji,item?.title?.native,
+    ...(Array.isArray(item?.synonyms) ? item.synonyms : [])]
+    .filter(x => typeof x === "string").map(normalize).filter(Boolean);
+  if (!q || !names.length) return 0;
+  let best = 0;
+  for (const name of names) {
+    if (name === q) best = Math.max(best,100);
+    else if (name.includes(q) || q.includes(name)) best = Math.max(best,84);
+    else {
+      const a = new Set(q.split(" ").filter(Boolean)), b = new Set(name.split(" ").filter(Boolean));
+      const overlap = [...a].filter(x => b.has(x)).length;
+      const token = overlap / Math.max(a.size,b.size,1);
+      const bigrams = value => {
+        const out = new Set();
+        for (let i=0;i<value.length-1;i++) out.add(value.slice(i,i+2));
+        return out;
+      };
+      const aa=bigrams(q), bb=bigrams(name);
+      let common=0; for (const x of aa) if (bb.has(x)) common++;
+      const dice = aa.size+bb.size ? 2*common/(aa.size+bb.size) : 0;
+      best = Math.max(best,Math.round(Math.max(token,dice)*100));
+    }
+  }
+  return best;
+}
+
+async function searchAniListCandidates(title, signal) {
+  const query = String(title || "").trim().slice(0,160);
+  if (query.length < 2) return [];
+  const cacheKey = normalize(query);
+  const cached = aniListTitleCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.rows;
+  const gql = 'query ($search:String) { Page(perPage:15) { media(search:$search,type:ANIME,sort:SEARCH_MATCH) { id idMal episodes seasonYear title { english romaji native } synonyms } } }';
+  const response = await fetchStage(ANILIST_URL, {
+    method:"POST",
+    headers:{"Content-Type":"application/json","Accept":"application/json","User-Agent":"Yozora-HLS-Proxy/1.0"},
+    body:JSON.stringify({query:gql,variables:{search:query}})
+  }, signal, "AniList title search");
+  const payload = await response.json();
+  if (payload?.errors?.length) throw new Error("AniList title search: " + (payload.errors[0].message || "GraphQL error"));
+  const rows = (payload?.data?.Page?.media || []).map(item => ({
+    id:Number(item.id), malId:Number(item.idMal)||null, episodes:Number(item.episodes)||null,
+    year:Number(item.seasonYear)||null, title:item.title || {}, synonyms:item.synonyms || [],
+    score:aniListCandidateScore(query,item)
+  })).filter(item => Number.isSafeInteger(item.id) && item.id > 0 && item.score >= 72)
+    .sort((a,b)=>b.score-a.score).slice(0,6);
+  aniListTitleCache.set(cacheKey,{rows,expiresAt:Date.now()+10*60*1000});
+  if (aniListTitleCache.size > 200) aniListTitleCache.delete(aniListTitleCache.keys().next().value);
+  return rows;
+}
+
 async function resolveEmbed(embedUrl, signal) {
   let embedResponse;
   try {
@@ -133,20 +188,37 @@ async function resolveEmbed(embedUrl, signal) {
   if (html.includes("<title>Error - MegaPlay</title>")) return { mapped:false };
   const fileId = html.match(/\bdata-id=["'](\d+)["']/i)?.[1] || html.match(/File\s+(\d+)\s+-/i)?.[1];
   if (!fileId) throw new Error("MegaPlay embed response did not contain a player data-id.");
-  const sourcesUrl = BASE_URL + "/stream/getSourcesNew?id=" + encodeURIComponent(fileId);
-  const sourcesResponse = await fetchStage(sourcesUrl, {
-    headers: {
-      "User-Agent":UA,
-      "Accept":"application/json,text/plain,*/*",
-      "Referer":embedUrl,
-      "Origin":BASE_URL,
-      "X-Requested-With":"XMLHttpRequest"
+  const sourceHeaders = {
+    "User-Agent":UA,
+    "Accept":"application/json,text/plain,*/*",
+    "Referer":embedUrl,
+    "Origin":BASE_URL,
+    "X-Requested-With":"XMLHttpRequest"
+  };
+  let payload = null, sourceError = null;
+  // Prefer the current endpoint; retain the anime-sdk legacy endpoint as a
+  // compatibility fallback for older MegaPlay embeds.
+  try {
+    const response = await fetchStage(BASE_URL + "/stream/getSourcesNew?id=" + encodeURIComponent(fileId), {
+      headers:sourceHeaders
+    }, signal, "source metadata request");
+    payload = await decodeSourcePayload(await response.json());
+    if (typeof payload?.sources?.file !== "string" || !/^https?:\/\//i.test(payload.sources.file)) {
+      throw new Error("MegaPlay new source endpoint returned no usable video URL.");
     }
-  }, signal, "source metadata request");
-  let payload;
-  try { payload = await sourcesResponse.json(); }
-  catch { throw new Error("MegaPlay source metadata response was not JSON."); }
-  payload = await decodeSourcePayload(payload);
+  } catch (error) {
+    sourceError = error;
+    if (/HTTP (403|429)\b/.test(error?.message || "")) throw error;
+    try {
+      const legacy = await fetchStage(BASE_URL + "/stream/getSources?id=" + encodeURIComponent(fileId), {
+        headers:sourceHeaders
+      }, signal, "legacy source metadata request");
+      payload = await decodeSourcePayload(await legacy.json());
+    } catch (legacyError) {
+      throw new Error((sourceError?.message || "MegaPlay source metadata failed") +
+        "; legacy fallback: " + (legacyError?.message || "failed"));
+    }
+  }
   const file = payload?.sources?.file;
   if (typeof file !== "string" || !/^https?:\/\//i.test(file)) {
     throw new Error("MegaPlay source metadata returned no usable video URL (player data-id " + fileId + ").");
@@ -186,9 +258,35 @@ export async function resolveMegaPlay({ anilistId, malId, anikotoId, title, ep, 
       failures.push("mapping not found at " + new URL(embedUrl).pathname);
     }
 
-    // Only spend Anikoto catalogue requests when external AniList/MAL mappings
-    // do not resolve. Its public API exposes paginated recent titles + series,
-    // not a documented title-search endpoint.
+    // Port anime-sdk's native MegaPlay flow: search AniList and try its
+    // AniList media IDs as MegaPlay mapping IDs. This bounded fallback runs
+    // only after caller-supplied IDs fail.
+    if (title) {
+      try {
+        const titleCandidates = await searchAniListCandidates(title,controller.signal);
+        const attempted = new Set([id].filter(Boolean));
+        const alternatives = titleCandidates.filter(item => !attempted.has(item.id));
+        const tasks = alternatives.map(async candidate => {
+          const candidateUrl = BASE_URL + "/stream/ani/" + candidate.id + "/" + episode + "/" + type;
+          const result = await resolveEmbed(candidateUrl,controller.signal);
+          if (!result.mapped) throw new Error("AniList candidate " + candidate.id + " has no MegaPlay mapping.");
+          return {candidate,result};
+        });
+        const recovered = await Promise.any(tasks).catch(() => null);
+        if (recovered) {
+          return {provider:"MegaPlay",found:true,available:true,anilistId:recovered.candidate.id,
+            requestedAniListId:id||null,malId:recovered.candidate.malId||mal||null,
+            anikotoId:null,episode,type,mappingMethod:"anilist-title-search",
+            matchedTitle:recovered.candidate.title.english || recovered.candidate.title.romaji || title,
+            sources:[recovered.result.source]};
+        }
+        failures.push("AniList title search found no additional MegaPlay-mapped candidate.");
+      } catch (error) {
+        failures.push(error.message || "AniList title search failed.");
+      }
+    }
+
+    // Anikoto remains the final catalogue/embed fallback.
     if (title || anikotoId) {
       let catalogMatch = anikotoId ? {id:String(anikotoId),title:title || ""} : null;
       if (!catalogMatch) {
@@ -228,8 +326,8 @@ export async function resolveMegaPlay({ anilistId, malId, anikotoId, title, ep, 
       }
     }
     return {provider:"MegaPlay",found:false,available:false,reason:"mapping_not_found",
-      message:failures.length ? "No MegaPlay AniList, MAL or Anikoto episode mapping was found. " + failures.join(" ") :
-        "No MegaPlay AniList, MAL or Anikoto episode mapping was found."};
+      message:failures.length ? "No MegaPlay AniList, MAL, AniList-title-search or Anikoto episode mapping was found. " + failures.join(" ") :
+        "No MegaPlay AniList, MAL, AniList-title-search or Anikoto episode mapping was found."};
   } finally {
     clearTimeout(timer);
   }
