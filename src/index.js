@@ -5,6 +5,7 @@ import { resolveMegaPlay } from "./megaplay.mjs";
 import { searchAniListIdentity } from "./kitsu-identity.mjs";
 import { isAllowedHost } from "./proxy-policy.mjs";
 import { isAllowedOrigin } from "./cors-policy.mjs";
+import { MEGAPLAY_LAB_HTML } from "./megaplay-lab.mjs";
 const APP = "Yozora HLS Proxy Worker";
 const MAX_PLAYLIST_BYTES = 5 * 1024 * 1024;
 const MAX_REDIRECTS = 5;
@@ -72,6 +73,12 @@ async function handle(request, env) {
   const cors = corsHeaders(request, env);
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
   const url = new URL(request.url);
+  if (url.pathname === "/lab/megaplay" && env.ENABLE_DIAGNOSTIC_LAB === "true") {
+    const headers = new Headers(cors);
+    headers.set("Content-Type", "text/html; charset=utf-8");
+    headers.set("Cache-Control", "no-store");
+    return new Response(MEGAPLAY_LAB_HTML, { headers });
+  }
   if (url.pathname === "/health") {
     return Response.json({ status: "ok", service: APP, version: "1.0.0" }, { headers: cors });
   }
